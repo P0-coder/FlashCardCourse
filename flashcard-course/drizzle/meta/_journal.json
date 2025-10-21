@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1761057303860,
+      "tag": "0000_light_vanisher",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+# Cursor Rules for FlashCard Course Project
+
+## UI Framework
+- **ALWAYS** use shadcn ui for all UI components and elements
+- Never use plain HTML elements or other UI libraries for components that shadcn ui provides
+- shadcn ui components should be the first choice for any UI implementation
+
+## shadcn ui Setup
+
+### Initialization
+If shadcn ui is not initialized in the project, run:
+```bash
+npx shadcn@latest init
+```
+
+### Adding Components
+When a specific shadcn ui component is needed but not yet installed, use:
+```bash
+npx shadcn@latest add [component-name]
+```
+
+Examples:
+- `npx shadcn@latest add button`
+- `npx shadcn@latest add card`
+- `npx shadcn@latest add input`
+- `npx shadcn@latest add dialog`
+- `npx shadcn@latest add form`
+
+## Component Usage Guidelines
+1. Before implementing any UI element, check if shadcn ui has a corresponding component
+2. Import shadcn ui components from `@/components/ui/[component-name]`
+3. Always install the component first if it doesn't exist in the project
+4. Customize shadcn ui components using their built-in props and Tailwind classes
+
+## Project Stack
+- Framework: Next.js (App Router)
+- Language: TypeScript
+- Styling: Tailwind CSS
+- UI Components: shadcn ui
+
+## Code Style
+- Use TypeScript for all new files
+- Follow Next.js 14+ App Router conventions
+- Use functional components with React hooks
+- Prefer server components unless client-side interactivity is needed
+- Use `"use client"` directive only when necessary (for client components)
+
+## File Organization
+- Place reusable components in appropriate directories
+- shadcn ui components are in `components/ui/`
+- Custom components should go in `components/` (not in ui/)
+- App routes follow Next.js App Router structure in `app/`
+
+## Best Practices
+- Write clean, maintainable, and well-documented code
+- Use semantic HTML where appropriate
+- Ensure accessibility (a11y) in all UI components
+- Follow responsive design principles
+- Optimize for performance (use Next.js Image, lazy loading, etc.)
+

@@ -1,0 +1,228 @@
+---
+alwaysApply: true
+---
+
+# Clerk Authentication & Data Security
+
+This project uses **Clerk** for authentication and authorization. All data access must be scoped to the authenticated user to ensure data security and privacy.
+
+## Authentication Setup
+
+- **Authentication Provider**: Clerk handles all authentication flows
+- **Middleware**: Authentication middleware is configured in [middleware.ts](mdc:middleware.ts)
+- **User Context**: Access the current user via Clerk's `auth()` or `currentUser()` helpers
+
+## Critical Security Requirements
+
+### ✅ Always Do
+
+1. **Verify User Identity**: Always get the current user ID using Clerk's authentication helpers
+2. **Filter by User ID**: Every database query that retrieves user-specific data MUST filter by `userId`
+3. **Validate Ownership**: Before updating or deleting data, verify that the resource belongs to the authenticated user
+4. **Use Server Components**: Perform authentication checks in Server Components or Server Actions
+5. **Check Authentication**: Always verify a user is authenticated before processing requests
+
+### ❌ Never Do
+
+- Allow access to data without checking the user ID
+- Trust client-side user IDs or data without server-side verification
+- Skip authentication checks in API routes or Server Actions
+- Use hardcoded user IDs for testing in production code
+- Allow users to specify their own `userId` in request parameters
+
+## Code Examples
+
+### Getting the Current User (Server Component)
+
+```typescript
+import { auth, currentUser } from '@clerk/nextjs/server';
+
+// Get user ID only
+const { userId } = await auth();
+if (!userId) {
+  // Redirect to sign-in or show error
+  return null;
+}
+
+// Get full user object
+const user = await currentUser();
+if (!user) {
+  // Redirect to sign-in or show error
+  return null;
+}
+```
+
+### Secure Database Queries
+
+```typescript
+import { db } from '@/db';
+import { decksTable, cardsTable } from '@/db/schema';
+import { eq, and } from 'drizzle-orm';
+import { auth } from '@clerk/nextjs/server';
+
+// ✅ CORRECT: Filter by userId
+async function getUserDecks() {
+  const { userId } = await auth();
+  if (!userId) throw new Error('Unauthorized');
+  
+  const decks = await db
+    .select()
+    .from(decksTable)
+    .where(eq(decksTable.userId, userId));
+  
+  return decks;
+}
+
+// ✅ CORRECT: Verify ownership before update/delete
+async function updateDeck(deckId: number, name: string) {
+  const { userId } = await auth();
+  if (!userId) throw new Error('Unauthorized');
+  
+  // Verify the deck belongs to the user
+  const [deck] = await db
+    .select()
+    .from(decksTable)
+    .where(and(
+      eq(decksTable.id, deckId),
+      eq(decksTable.userId, userId)
+    ));
+  
+  if (!deck) throw new Error('Deck not found or unauthorized');
+  
+  // Proceed with update
+  await db
+    .update(decksTable)
+    .set({ name })
+    .where(eq(decksTable.id, deckId));
+}
+
+// ❌ WRONG: No user verification
+async function getDecksInsecure() {
+  // Missing authentication check!
+  const decks = await db.select().from(decksTable);
+  return decks; // Returns ALL decks from ALL users!
+}
+```
+
+### Secure Server Actions
+
+```typescript
+'use server';
+
+import { auth } from '@clerk/nextjs/server';
+import { db } from '@/db';
+import { decksTable } from '@/db/schema';
+
+export async function createDeck(name: string, description: string) {
+  // Always authenticate first
+  const { userId } = await auth();
+  if (!userId) {
+    throw new Error('You must be signed in to create a deck');
+  }
+  
+  // Use the authenticated userId
+  const [newDeck] = await db
+    .insert(decksTable)
+    .values({
+      userId, // Use Clerk's authenticated userId
+      name,
+      description,
+    })
+    .returning();
+  
+  return newDeck;
+}
+```
+
+### Secure API Routes
+
+```typescript
+import { auth } from '@clerk/nextjs/server';
+import { NextResponse } from 'next/server';
+
+export async function GET(request: Request) {
+  const { userId } = await auth();
+  
+  if (!userId) {
+    return NextResponse.json(
+      { error: 'Unauthorized' },
+      { status: 401 }
+    );
+  }
+  
+  // Proceed with authenticated request
+  // Always filter data by userId
+}
+```
+
+## Data Access Patterns
+
+### Decks
+- Users can only view their own decks
+- Filter all deck queries with `eq(decksTable.userId, userId)`
+- Verify ownership before updating or deleting
+
+### Cards
+- Users can only access cards that belong to their decks
+- Join with `decksTable` to verify ownership through the deck's `userId`
+- Never expose cards without verifying the parent deck belongs to the user
+
+```typescript
+// ✅ CORRECT: Accessing cards securely
+async function getDeckCards(deckId: number) {
+  const { userId } = await auth();
+  if (!userId) throw new Error('Unauthorized');
+  
+  // First verify the deck belongs to the user
+  const [deck] = await db
+    .select()
+    .from(decksTable)
+    .where(and(
+      eq(decksTable.id, deckId),
+      eq(decksTable.userId, userId)
+    ));
+  
+  if (!deck) throw new Error('Deck not found or unauthorized');
+  
+  // Now safe to get cards
+  const cards = await db
+    .select()
+    .from(cardsTable)
+    .where(eq(cardsTable.deckId, deckId));
+  
+  return cards;
+}
+```
+
+## Security Checklist
+
+Before deploying any feature that accesses data:
+
+- [ ] User authentication is verified using Clerk's `auth()` or `currentUser()`
+- [ ] All database queries filter by the authenticated `userId`
+- [ ] Ownership is verified before update/delete operations
+- [ ] No user-supplied `userId` values are trusted without verification
+- [ ] Error messages don't leak information about other users' data
+- [ ] Client components don't expose sensitive data or authentication logic
+
+## Common Vulnerabilities to Avoid
+
+1. **Insecure Direct Object Reference (IDOR)**
+   - Don't allow users to access resources by ID alone
+   - Always verify ownership before granting access
+
+2. **Mass Assignment**
+   - Don't allow clients to specify `userId` in form data
+   - Always use the authenticated user's ID from Clerk
+
+3. **Information Disclosure**
+   - Return 404 instead of 403 when a resource doesn't exist or doesn't belong to the user
+   - Don't reveal whether a resource exists if the user doesn't own it
+
+## Testing
+
+When testing authentication flows:
+- Test with multiple user accounts to verify data isolation
+- Attempt to access other users' data by manipulating IDs
+- Verify that unauthenticated requests are properly rejected
+- Check that error messages don't leak sensitive information

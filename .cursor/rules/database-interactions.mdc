@@ -1,0 +1,80 @@
+---
+alwaysApply: true
+---
+# Database Interaction Guidelines
+
+This project uses **Drizzle ORM** for all database interactions. All database operations must follow these guidelines.
+
+## Database Setup
+
+- **Database Instance**: Import the `db` instance from [db/index.ts](mdc:db/index.ts)
+- **Schema Definitions**: All table schemas are defined in [db/schema.ts](mdc:db/schema.ts)
+- **Configuration**: Drizzle configuration is managed in [drizzle.config.ts](mdc:drizzle.config.ts)
+
+## Available Tables
+
+The project currently has the following tables defined:
+
+1. **decksTable** - Stores flashcard decks
+   - `id`, `userId`, `name`, `description`, `createdAt`, `updatedAt`
+2. **cardsTable** - Stores individual flashcards
+   - `id`, `deckId`, `front`, `back`, `createdAt`, `updatedAt`
+
+## Required Practices
+
+### ✅ Always Do
+
+- Import the database instance: `import { db } from '@/db'`
+- Import table schemas from the schema file: `import { decksTable, cardsTable } from '@/db/schema'`
+- Use Drizzle query builder methods (`.select()`, `.insert()`, `.update()`, `.delete()`)
+- Use Drizzle's type-safe query API
+- Reference foreign keys using Drizzle's relationship syntax when adding new tables
+
+### ❌ Never Do
+
+- Write raw SQL queries directly (unless absolutely necessary for complex operations)
+- Use other ORMs or database libraries
+- Create database connections outside of [db/index.ts](mdc:db/index.ts)
+- Define table schemas outside of [db/schema.ts](mdc:db/schema.ts)
+- Skip schema migrations when adding new tables or columns
+
+## Example Usage
+
+```typescript
+import { db } from '@/db';
+import { decksTable, cardsTable } from '@/db/schema';
+import { eq } from 'drizzle-orm';
+
+// Query example
+const decks = await db.select().from(decksTable).where(eq(decksTable.userId, userId));
+
+// Insert example
+const [newDeck] = await db.insert(decksTable).values({
+  userId: 'user_123',
+  name: 'My Deck',
+  description: 'Description',
+}).returning();
+
+// Update example
+await db.update(decksTable)
+  .set({ name: 'Updated Name' })
+  .where(eq(decksTable.id, deckId));
+
+// Delete example
+await db.delete(cardsTable).where(eq(cardsTable.id, cardId));
+```
+
+## Schema Changes
+
+When modifying the database schema:
+
+1. Update [db/schema.ts](mdc:db/schema.ts)
+2. Generate migration: `npm run db:generate`
+3. Apply migration: `npm run db:migrate`
+4. Push to database: `npm run db:push` (for development)
+
+## Technology Stack
+
+- **ORM**: Drizzle ORM
+- **Database**: PostgreSQL (via Neon Serverless)
+- **Type Safety**: Full TypeScript support with inferred types from schema

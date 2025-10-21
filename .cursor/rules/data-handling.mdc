@@ -1,0 +1,273 @@
+---
+alwaysApply: true
+---
+# Data Handling & Validation Guidelines
+
+This project follows strict patterns for data retrieval, mutations, and validation to ensure type safety and security.
+
+## Data Retrieval
+
+### ✅ Always Use Server Components
+
+- All data fetching must be performed in **Server Components**
+- Never fetch data directly in Client Components
+- Server Components can directly access the database via Drizzle ORM
+- Mark components as Server Components by default (no `'use client'` directive)
+
+**Example:**
+
+```typescript
+// app/decks/page.tsx (Server Component)
+import { db } from '@/db';
+import { decksTable } from '@/db/schema';
+import { auth } from '@clerk/nextjs/server';
+import { eq } from 'drizzle-orm';
+
+export default async function DecksPage() {
+  const { userId } = await auth();
+  if (!userId) return null;
+  
+  // ✅ CORRECT: Fetch data in Server Component
+  const decks = await db
+    .select()
+    .from(decksTable)
+    .where(eq(decksTable.userId, userId));
+  
+  return <DecksDisplay decks={decks} />;
+}
+```
+
+❌ **WRONG:** Fetching data in Client Components
+
+```typescript
+'use client';
+// ❌ Don't do this
+export default function DecksPage() {
+  const [decks, setDecks] = useState([]);
+  
+  useEffect(() => {
+    fetch('/api/decks').then(/* ... */); // Wrong approach
+  }, []);
+}
+```
+
+## Data Mutations
+
+### ✅ Always Use Server Actions
+
+- All database **inserts**, **updates**, and **deletes** must be performed in **Server Actions**
+- Server Actions are defined in files or functions marked with `'use server'`
+- Server Actions provide type safety and automatic POST endpoint generation
+- Call Server Actions from Client Components using forms or direct invocation
+
+**Example:**
+
+```typescript
+// app/actions/deck-actions.ts
+'use server';
+
+import { db } from '@/db';
+import { decksTable } from '@/db/schema';
+import { auth } from '@clerk/nextjs/server';
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+
+const createDeckSchema = z.object({
+  name: z.string().min(1, 'Name is required').max(100),
+  description: z.string().max(500).optional(),
+});
+
+type CreateDeckInput = z.infer<typeof createDeckSchema>;
+
+export async function createDeck(input: CreateDeckInput) {
+  // Authenticate
+  const { userId } = await auth();
+  if (!userId) throw new Error('Unauthorized');
+  
+  // Validate
+  const validated = createDeckSchema.parse(input);
+  
+  // Insert
+  const [newDeck] = await db
+    .insert(decksTable)
+    .values({
+      userId,
+      name: validated.name,
+      description: validated.description || '',
+    })
+    .returning();
+  
+  revalidatePath('/decks');
+  return newDeck;
+}
+```
+
+**Usage from Client Component:**
+
+```typescript
+'use client';
+
+import { createDeck } from '@/app/actions/deck-actions';
+
+export function CreateDeckForm() {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    
+    // ✅ CORRECT: Create typed object
+    const input = {
+      name: formData.get('name') as string,
+      description: formData.get('description') as string,
+    };
+    
+    await createDeck(input);
+  }
+  
+  return <form onSubmit={handleSubmit}>{/* ... */}</form>;
+}
+```
+
+## Data Validation
+
+### ✅ Always Use Zod
+
+- All data validation must use **Zod** schemas
+- Define Zod schemas for all Server Action inputs
+- Use `.parse()` to validate and throw errors, or `.safeParse()` for custom error handling
+- Infer TypeScript types from Zod schemas using `z.infer<typeof schema>`
+
+**Required Pattern:**
+
+```typescript
+import { z } from 'zod';
+
+// 1. Define Zod schema
+const myActionSchema = z.object({
+  field1: z.string().min(1),
+  field2: z.number().positive(),
+  field3: z.boolean().optional(),
+});
+
+// 2. Infer TypeScript type
+type MyActionInput = z.infer<typeof myActionSchema>;
+
+// 3. Use typed parameter (NOT FormData)
+export async function myAction(input: MyActionInput) {
+  // 4. Validate with Zod
+  const validated = myActionSchema.parse(input);
+  
+  // 5. Use validated data
+  // ...
+}
+```
+
+### ❌ Never Do
+
+**Don't use FormData as the parameter type:**
+
+```typescript
+// ❌ WRONG
+export async function myAction(formData: FormData) {
+  const name = formData.get('name'); // Untyped, unvalidated
+}
+```
+
+**Don't skip validation:**
+
+```typescript
+// ❌ WRONG
+type MyInput = { name: string };
+
+export async function myAction(input: MyInput) {
+  // No Zod validation!
+  await db.insert(table).values(input);
+}
+```
+
+**Don't use any or unknown without validation:**
+
+```typescript
+// ❌ WRONG
+export async function myAction(input: any) {
+  // No type safety or validation
+}
+```
+
+## Complete Example
+
+```typescript
+// app/actions/card-actions.ts
+'use server';
+
+import { db } from '@/db';
+import { cardsTable, decksTable } from '@/db/schema';
+import { auth } from '@clerk/nextjs/server';
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { eq, and } from 'drizzle-orm';
+
+// 1. Define schema
+const createCardSchema = z.object({
+  deckId: z.number().int().positive(),
+  front: z.string().min(1, 'Front is required').max(1000),
+  back: z.string().min(1, 'Back is required').max(1000),
+});
+
+// 2. Infer type
+type CreateCardInput = z.infer<typeof createCardSchema>;
+
+// 3. Server Action with typed parameter
+export async function createCard(input: CreateCardInput) {
+  // Authenticate
+  const { userId } = await auth();
+  if (!userId) throw new Error('Unauthorized');
+  
+  // 4. Validate
+  const validated = createCardSchema.parse(input);
+  
+  // Verify deck ownership
+  const [deck] = await db
+    .select()
+    .from(decksTable)
+    .where(and(
+      eq(decksTable.id, validated.deckId),
+      eq(decksTable.userId, userId)
+    ));
+  
+  if (!deck) throw new Error('Deck not found');
+  
+  // Insert
+  const [newCard] = await db
+    .insert(cardsTable)
+    .values({
+      deckId: validated.deckId,
+      front: validated.front,
+      back: validated.back,
+    })
+    .returning();
+  
+  revalidatePath(`/decks/${validated.deckId}`);
+  return newCard;
+}
+```
+
+## Key Benefits
+
+- **Type Safety**: TypeScript types inferred from Zod schemas
+- **Runtime Validation**: Zod validates data at runtime
+- **Security**: Server-side validation prevents malicious input
+- **Performance**: Server Components eliminate client-side data fetching overhead
+- **Consistency**: Standardized patterns across the codebase
+
+## Checklist
+
+Before implementing any data operation:
+
+- [ ] Data retrieval uses Server Components
+- [ ] Mutations use Server Actions (marked with `'use server'`)
+- [ ] Zod schema is defined for all inputs
+- [ ] TypeScript type is inferred from Zod schema using `z.infer<typeof schema>`
+- [ ] Server Action parameter is typed (NOT `FormData`)
+- [ ] Data is validated with `schema.parse()` or `schema.safeParse()`
+- [ ] Authentication is checked in Server Actions
+- [ ] Appropriate paths are revalidated after mutations

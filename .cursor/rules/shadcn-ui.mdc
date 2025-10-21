@@ -1,0 +1,52 @@
+---
+alwaysApply: true
+---
+# shadcn UI Component Guidelines
+
+This project uses **shadcn UI** for all UI elements and components.
+
+## Initial Setup
+
+If shadcn UI is not initialized in the project, run:
+
+```bash
+npx shadcn@latest init
+```
+
+## Adding Components
+
+When you need to use a shadcn UI component that is not yet installed, use the following command pattern:
+
+```bash
+npx shadcn@latest add [component-name]
+```
+
+**Example:** To install the button component:
+
+```bash
+npx shadcn@latest add button
+```
+
+## Best Practices
+
+- **Always use shadcn UI components** for UI elements rather than creating custom components from scratch
+- Check if a component exists in the shadcn UI library before implementing custom solutions
+- Install components as needed using the `npx shadcn@latest add` command
+- Refer to the [components.json](mdc:components.json) file for current shadcn configuration
+- Components are typically stored in a `components/ui` directory after installation
+
+## Common Components
+
+Some frequently used shadcn UI components include:
+- button
+- card
+- input
+- label
+- dialog
+- dropdown-menu
+- form
+- table
+- tabs
+- toast
+
+Always install the specific component before using it in your code.
